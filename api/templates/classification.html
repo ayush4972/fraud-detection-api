@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+
+{% block title %}Classification Portal{% endblock %}
+
+{% block page_title %}Classification Portal{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2>Run Fraud Detection</h2>
+    </div>
+    <form id="classificationForm" onsubmit="runClassification(event)">
+        <div class="form-row">
+            <div class="form-group" style="width: 100%;">
+                <label for="user_id">User ID (from dataset)</label>
+                <input 
+                    type="text" 
+                    id="user_id" 
+                    name="user_id" 
+                    class="form-input"
+                    placeholder="USER_0000"
+                    autocomplete="off"
+                >
+            </div>
+        </div>
+
+        <div style="border-top: 1px solid var(--border-color); margin: 1.5rem 0; padding-top: 1rem;">
+            <h4 style="color: var(--text-secondary); margin-bottom: 1rem;">Or enter custom transaction (optional):</h4>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                <button type="button" class="btn btn-small" onclick="fillExample('legit')">✅ Legit Transaction</button>
+                <button type="button" class="btn btn-small" onclick="fillExample('fraud')">⚠️ Fraud Transaction</button>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group" style="width: 100%;">
+                <label for="transaction_text">Transaction Text</label>
+                <input 
+                    type="text" 
+                    id="transaction_text" 
+                    name="transaction_text" 
+                    class="form-input"
+                    placeholder="e.g., Mobile recharge of NPR 100 to number 9841234567"
+                >
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group" style="width: 100%;">
+                <label for="activity_history">Activity History (for LLM analysis)</label>
+                <textarea 
+                    id="activity_history" 
+                    name="activity_history" 
+                    class="form-input"
+                    rows="3"
+                    placeholder="e.g., Regular mobile recharges and bill payments from Kathmandu..."
+                ></textarea>
+            </div>
+        </div>
+        
+        <div class="action-buttons">
+            <button type="submit" class="btn btn-primary" id="submitBtn">
+                Run Full Classification
+            </button>
+        </div>
+    </form>
+</div>
+
+<div id="results" style="display: none;" class="results-container">
+    <div class="card">
+        <div class="card-header">
+            <h2>Classification Results</h2>
+        </div>
+        <div id="resultsContent"></div>
+    </div>
+</div>
+
+<div id="loader" style="display: none;">
+    <div class="loader"></div>
+    <p style="text-align: center; color: var(--text-secondary);">Processing classification pipeline...</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function runClassification(event) {
+    event.preventDefault();
+    
+    const userId = document.getElementById('user_id').value;
+    const transactionText = document.getElementById('transaction_text').value;
+    const activityHistory = document.getElementById('activity_history').value;
+    const submitBtn = document.getElementById('submitBtn');
+    const resultsDiv = document.getElementById('results');
+    const loaderDiv = document.getElementById('loader');
+    const resultsContent = document.getElementById('resultsContent');
+    
+    // Build request payload
+    const payload = {};
+    if (userId) payload.user_id = userId;
+    if (transactionText) payload.transaction_text = transactionText;
+    if (activityHistory) payload.activity_history = activityHistory;
+    
+    // Must have at least user_id OR transaction_text
+    if (!userId && !transactionText) {
+        alert('Please enter either a User ID or a Transaction Text');
+        return;
+    }
+    
+    // Show loader, hide results
+    loaderDiv.style.display = 'block';
+    resultsDiv.style.display = 'none';
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Processing...';
+    
+    try {
+        const response = await fetch('/api/v1/classify/full', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload)
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            displayResults(data);
+            resultsDiv.style.display = 'block';
+        } else {
+            alert('Error: ' + (data.detail || 'Unknown error'));
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    } finally {
+        loaderDiv.style.display = 'none';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Run Full Classification';
+    }
+}
+
+function displayResults(data) {
+    const content = document.getElementById('resultsContent');
+    
+    const riskScore = data.bert_classification.fraud_score;
+    const riskClass = riskScore >= 70 ? 'high' : riskScore >= 40 ? 'medium' : 'low';
+    const riskColor = riskScore >= 70 ? 'danger' : riskScore >= 40 ? 'warning' : 'success';
+    
+    let html = `
+        <div class="result-section">
+            <div style="text-align: center; margin-bottom: 2rem;">
+                <div class="risk-score ${riskClass}">
+                    Risk Score: ${riskScore.toFixed(2)}%
+                </div>
+            </div>
+        </div>
+        
+        <div class="result-section">
+            <h3>BERT Classification</h3>
+            <div class="result-grid">
+                <div class="result-item">
+                    <label>Prediction</label>
+                    <div class="value">
+                        <span class="badge badge-${data.bert_classification.prediction === 'FRAUD' ? 'danger' : 'success'}">
+                            ${data.bert_classification.prediction}
+                        </span>
+                    </div>
+                </div>
+                <div class="result-item">
+                    <label>Confidence</label>
+                    <div class="value">${data.bert_classification.confidence.toFixed(2)}%</div>
+                </div>
+                <div class="result-item">
+                    <label>Fraud Score</label>
+                    <div class="value">${data.bert_classification.fraud_score.toFixed(2)}%</div>
+                </div>
+                <div class="result-item">
+                    <label>Not Fraud Score</label>
+                    <div class="value">${data.bert_classification.not_fraud_score.toFixed(2)}%</div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    if (data.bypassed) {
+        html += `
+            <div class="result-section">
+                <div class="alert alert-success" style="text-align: center;">
+                    <h3>✅ TRANSACTION APPROVED</h3>
+                    <p>Low fraud risk - no further action required</p>
+                </div>
+            </div>
+        `;
+    } else if (data.reasoning_result) {
+        html += `
+            <div class="result-section">
+                <h3>Reasoning Analysis (LLM)</h3>
+                <div class="result-grid">
+                    <div class="result-item">
+                        <label>Recommended Action</label>
+                        <div class="value">
+                            <span class="badge badge-${data.reasoning_result.action === 'block' ? 'danger' : data.reasoning_result.action === 'flag' ? 'warning' : 'info'}">
+                                ${data.reasoning_result.action.toUpperCase()}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="result-item">
+                        <label>Adaptive Threshold</label>
+                        <div class="value">${(data.reasoning_result.threshold * 100).toFixed(2)}%</div>
+                    </div>
+                </div>
+                <div style="margin-top: 1rem; padding: 1rem; background: var(--bg-color); border-radius: 8px;">
+                    <strong>Reasoning:</strong>
+                    <p style="margin-top: 0.5rem; color: var(--text-secondary);">${data.reasoning_result.reasoning}</p>
+                </div>
+            </div>
+        `;
+    }
+    
+    if (data.report) {
+        const statusColor = data.report.status === 'BLOCKED' ? 'danger' : data.report.status === 'FLAGGED' ? 'warning' : 'success';
+        html += `
+            <div class="result-section">
+                <h3>Final Decision</h3>
+                <div style="text-align: center; margin: 1rem 0;">
+                    <span class="badge badge-${statusColor}" style="font-size: 1.2rem; padding: 0.5rem 1rem;">
+                        ${data.report.status}
+                    </span>
+                    <p style="margin-top: 0.5rem; color: var(--text-secondary);">Risk Score: ${(data.report.overall_risk_score * 100).toFixed(2)}%</p>
+                </div>
+            </div>
+        `;
+    }
+    
+    content.innerHTML = html;
+}
+
+function fillExample(type) {
+    if (type === 'legit') {
+        document.getElementById('transaction_text').value = 'Mobile recharge of NPR 100 to number 9841234567';
+        document.getElementById('activity_history').value = 'Regular mobile recharge of NPR 100-500 every month from Kathmandu. Bill payments for utilities. Balance inquiries. No unusual patterns.';
+    } else {
+        document.getElementById('transaction_text').value = 'Fund transfer of NPR 50000 to unregistered account ****9999';
+        document.getElementById('activity_history').value = 'First time login from Moscow. Immediate large transfer to unregistered account. Multiple password resets earlier today. Device changed.';
+    }
+}
+</script>
+{% endblock %}
+

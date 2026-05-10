@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}Reports{% endblock %}
+
+{% block page_title %}Reports{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2>User Reports</h2>
+    </div>
+    
+    <div class="form-group" style="margin-bottom: 2rem;">
+        <label for="user_select">Select User</label>
+        <select id="user_select" class="user-select" onchange="loadUserReport()">
+            <option value="">-- Select a user --</option>
+            {% for user in available_users %}
+            <option value="{{ user }}">{{ user }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    
+    <div id="reportContent" style="display: none;">
+        <div id="reportDetails"></div>
+    </div>
+    
+    <div id="emptyState" class="empty-state">
+        <p>Select a user from the dropdown above to view their fraud detection reports</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentUserId = null;
+
+async function loadUserReport() {
+    const userId = document.getElementById('user_select').value;
+    const reportContent = document.getElementById('reportContent');
+    const emptyState = document.getElementById('emptyState');
+    const reportDetails = document.getElementById('reportDetails');
+    
+    if (!userId) {
+        reportContent.style.display = 'none';
+        emptyState.style.display = 'block';
+        return;
+    }
+    
+    currentUserId = userId;
+    emptyState.style.display = 'none';
+    reportDetails.innerHTML = '<div class="loader"></div>';
+    reportContent.style.display = 'block';
+    
+    try {
+        const response = await fetch(`/api/v1/reports/user/${userId}`);
+        const data = await response.json();
+        
+        if (data.total_reports === 0) {
+            reportDetails.innerHTML = '<div class="empty-state"><p>No reports found for this user</p></div>';
+            return;
+        }
+        
+        displayReports(data.reports, userId);
+    } catch (error) {
+        reportDetails.innerHTML = `<div class="alert alert-error">Error loading reports: ${error.message}</div>`;
+    }
+}
+
+function displayReports(reports, userId) {
+    const content = document.getElementById('reportDetails');
+    
+    let html = `
+        <div style="margin-bottom: 1.5rem; padding: 1rem; background: var(--bg-color); border-radius: 8px;">
+            <h3 style="margin-bottom: 0.5rem;">User: ${userId}</h3>
+            <p style="color: var(--text-secondary);">Total Reports: ${reports.length}</p>
+        </div>
+    `;
+    
+    reports.forEach((report, index) => {
+        const riskScore = report.overall_risk_score * 100;
+        const riskClass = riskScore >= 70 ? 'high' : riskScore >= 40 ? 'medium' : 'low';
+        
+        html += `
+            <div class="report-section" style="margin-bottom: 2rem;">
+                <div class="report-header">
+                    <div>
+                        <h3 style="margin-bottom: 0.25rem;">Report #${index + 1}</h3>
+                        <small style="color: var(--text-secondary);">${new Date(report.timestamp).toLocaleString()}</small>
+                    </div>
+                    <div class="risk-score ${riskClass}">
+                        ${riskScore.toFixed(1)}%
+                    </div>
+                </div>
+                
+                <div class="result-grid" style="margin-bottom: 1.5rem;">
+                    <div class="result-item">
+                        <label>Status</label>
+                        <div class="value">
+                            <span class="badge badge-${report.status === 'BLOCKED' || report.status === 'BLOCK' ? 'danger' : report.status === 'FLAGGED' ? 'warning' : 'info'}">
+                                ${report.status}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="result-item">
+                        <label>Adaptive Threshold</label>
+                        <div class="value">${(report.adaptive_threshold * 100).toFixed(2)}%</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Severity Level</label>
+                        <div class="value">
+                            <span class="badge badge-${report.severity_level === 'CRITICAL' ? 'danger' : report.severity_level === 'HIGH' ? 'warning' : 'info'}">
+                                ${report.severity_level || 'N/A'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="result-item">
+                        <label>Risk Score</label>
+                        <div class="value">${(report.overall_risk_score * 100).toFixed(2)}%</div>
+                    </div>
+                </div>
+                
+                <div style="margin-bottom: 1rem;">
+                    <h4 style="margin-bottom: 0.5rem;">Executive Summary</h4>
+                    <p style="color: var(--text-secondary); line-height: 1.6;">
+                        ${report.summary.executive_summary}
+                    </p>
+                </div>
+                
+                <div style="margin-bottom: 1rem;">
+                    <h4 style="margin-bottom: 0.5rem;">Key Findings</h4>
+                    <ul style="padding-left: 1.5rem; color: var(--text-secondary);">
+                        ${report.summary.key_findings.map(finding => `<li>${finding}</li>`).join('')}
+                    </ul>
+                </div>
+                
+                <div style="margin-bottom: 1rem;">
+                    <h4 style="margin-bottom: 0.5rem;">Detailed Report</h4>
+                    <div style="padding: 1rem; background: var(--bg-color); border-radius: 8px; white-space: pre-wrap; color: var(--text-secondary);">
+                        ${report.detailed_report}
+                    </div>
+                </div>
+                
+                <div class="action-buttons">
+                    ${report.status === 'BLOCKED' || report.status === 'BLOCK' ? 
+                        `<button class="btn btn-success" onclick="unblockUser('${userId}')">Unblock User</button>` :
+                        `<button class="btn btn-danger" onclick="blockUser('${userId}')">Block User</button>`
+                    }
+                </div>
+            </div>
+        `;
+    });
+    
+    content.innerHTML = html;
+}
+
+async function blockUser(userId) {
+    if (!confirm(`Are you sure you want to block user ${userId}?`)) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/admin/api/block-user/${userId}`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            alert('User blocked successfully');
+            loadUserReport(); // Reload reports
+        } else {
+            alert('Error: ' + (data.detail || 'Unknown error'));
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+
+async function unblockUser(userId) {
+    if (!confirm(`Are you sure you want to unblock user ${userId}?`)) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/admin/api/unblock-user/${userId}`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            alert('User unblocked successfully');
+            loadUserReport(); // Reload reports
+        } else {
+            alert('Error: ' + (data.detail || 'Unknown error'));
+        }
+    } catch (error) {
+        alert('Error: ' + error.message);
+    }
+}
+</script>
+{% endblock %}
+

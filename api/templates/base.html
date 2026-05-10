@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Admin Dashboard{% endblock %} - Fraud Detection System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>Fraud Detection</h2>
+            </div>
+            <nav>
+                <ul class="sidebar-nav">
+                    <li><a href="/admin/dashboard" class="{% if active_page == 'dashboard' %}active{% endif %}">Dashboard</a></li>
+                    <li><a href="/admin/classification" class="{% if active_page == 'classification' %}active{% endif %}">Classification Portal</a></li>
+                    <li><a href="/admin/reports" class="{% if active_page == 'reports' %}active{% endif %}">Reports</a></li>
+                    <li><a href="/admin/blacklist" class="{% if active_page == 'blacklist' %}active{% endif %}">Blacklisted Users</a></li>
+                    <li><a href="/admin/logout">Logout</a></li>
+                </ul>
+            </nav>
+        </aside>
+        
+        <main class="main-content">
+            <div class="header">
+                <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+                <div class="header-actions">
+                    <div class="user-info">
+                        <span>Admin: {{ admin_user }}</span>
+                    </div>
+                </div>
+            </div>
+            
+            {% if message %}
+            <div class="alert alert-{{ message_type or 'success' }}">
+                {{ message }}
+            </div>
+            {% endif %}
+            
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    
+    <script src="/static/js/main.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
+

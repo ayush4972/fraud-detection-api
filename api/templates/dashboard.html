@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2>System Overview</h2>
+    </div>
+    <div class="result-grid">
+        <div class="result-item">
+            <label>Total Users</label>
+            <div class="value">{{ total_users }}</div>
+        </div>
+        <div class="result-item">
+            <label>Blacklisted Users</label>
+            <div class="value">{{ blacklisted_count }}</div>
+        </div>
+        <div class="result-item">
+            <label>Total Reports</label>
+            <div class="value">{{ total_reports }}</div>
+        </div>
+        <div class="result-item">
+            <label>System Status</label>
+            <div class="value">
+                <span class="badge badge-success">Active</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2>Quick Actions</h2>
+    </div>
+    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <a href="/admin/classification" class="btn btn-primary">Run Classification</a>
+        <a href="/admin/reports" class="btn btn-secondary">View Reports</a>
+        <a href="/admin/blacklist" class="btn btn-secondary">Manage Blacklist</a>
+    </div>
+</div>
+{% endblock %}
+
